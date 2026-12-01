@@ -22,6 +22,7 @@
     "expo-blur": "~56.0.4",
     "expo-constants": "~56.0.19",
     "expo-document-picker": "~56.0.4",
+    "expo-font": "~56.0.7",
     "expo-haptics": "~56.0.3",
     "expo-image-picker": "~56.0.22",
     "expo-linear-gradient": "~56.0.4",

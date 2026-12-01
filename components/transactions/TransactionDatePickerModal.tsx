@@ -15,6 +15,7 @@ interface TransactionDatePickerModalProps {
   calendarMonth: Date;
   onNavigateMonth: (direction: 'prev' | 'next') => void;
   mode?: 'single' | 'range';
+  animationType?: 'scale' | 'slide';
   initialFrom?: Date | null;
   initialTo?: Date | null;
   onSelectRange?: (range: { from: Date | null; to: Date | null }) => void;
@@ -29,6 +30,7 @@ export default function TransactionDatePickerModal({
   calendarMonth,
   onNavigateMonth,
   mode = 'single',
+  animationType = 'scale',
   initialFrom = null,
   initialTo = null,
   onSelectRange,
@@ -102,7 +104,7 @@ export default function TransactionDatePickerModal({
 
   const { isRendered, animatedStyle, backdropStyle } = useModalAnimation({
     visible,
-    type: 'scale',
+    type: animationType,
   });
 
   return (

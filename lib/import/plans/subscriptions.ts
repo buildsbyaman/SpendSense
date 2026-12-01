@@ -91,7 +91,7 @@ export function processSubscriptionsTable(table: ExportedTable, ctx: PlanContext
       }
     } else {
       plan.subscriptions.insert.push(sub);
-      existingSubs.push(sub);
+      if (ctx.deduplicateFileRows) existingSubs.push(sub);
     }
   }
 }

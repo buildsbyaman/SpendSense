@@ -82,7 +82,7 @@ export function processTransactionsTable(table: ExportedTable, ctx: PlanContext)
       }
     } else {
       plan.transactions.insert.push(tx);
-      bucket.push(tx);
+      if (ctx.deduplicateFileRows) bucket.push(tx);
     }
     existingTxsMap.set(key, bucket);
   }

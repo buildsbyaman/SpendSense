@@ -43,8 +43,8 @@ export function useModalAnimation({
       // and sub-pixel oscillations that cause hardware-accelerated views on Android to jitter
       // and linger as ghost boxes before unmounting. A linear/quad timing exit guarantees a
       // monotonic, crisp, jitter-free fade-out in exactly 150ms.
-      progress.value = withTiming(0, { duration: 150, easing: Easing.out(Easing.quad) }, () => {
-        runOnJS(setIsRendered)(false);
+      progress.value = withTiming(0, { duration: 150, easing: Easing.out(Easing.quad) }, (finished) => {
+        if (finished) runOnJS(setIsRendered)(false);
       });
 
       // Safety fallback to guarantee cleanup on Android even if the frame callback is interrupted

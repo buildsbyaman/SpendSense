@@ -38,7 +38,8 @@ export function buildImportPlan(
   importedCurrency: string | null,
   selectedTypes: string[],
   mode: ImportMode,
-  conflict: ConflictPolicy
+  conflict: ConflictPolicy,
+  { deduplicateFileRows = true } = {}
 ): ImportPlan {
   const wantAll = selectedTypes.includes('alldata');
   const want = (kind: string) => wantAll || selectedTypes.includes(kind);
@@ -109,6 +110,7 @@ export function buildImportPlan(
     plan,
     conflict,
     isReplace,
+    deduplicateFileRows,
     existingAccounts,
     existingSubs,
     existingBudgets,

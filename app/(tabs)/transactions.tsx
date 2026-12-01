@@ -1,9 +1,9 @@
-import { View, ScrollView, TouchableOpacity, BackHandler } from 'react-native';
+import { View, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Header } from '@/components/ui/header';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { Text } from '@/components/ui/text';
+import { Text, TextFontContext } from '@/components/ui/text';
 import { useAppActions, useAppSelector, selectSortedCategories } from '@/context/store';
 import {
   type TransactionDayGroup,
@@ -15,29 +15,34 @@ import {
   groupTransactionsByDay,
 } from '@/utils/transaction';
 import { useState, useCallback, useRef, useEffect, useMemo, useDeferredValue } from 'react';
-import { type LucideIcon } from 'lucide-react-native';
+import { ChevronLeft, X, type LucideIcon } from 'lucide-react-native';
 import { useTabNavigation } from '@/context/TabNavigationContext';
 import Toast from 'react-native-toast-message';
 import TransactionFilterBar from '@/components/transactions/TransactionFilterBar';
 import TransactionDatePickerModal from '@/components/transactions/TransactionDatePickerModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { QuickStatsCards } from '@/components/transactions/QuickStatsCards';
+import { InAppModal } from '@/components/ui/InAppModal';
 import {
   TransactionDayGroupView,
   TransactionHistoryEmptyState,
 } from '@/components/transactions/TransactionListSection';
 import HistoryTypeFilter from '@/components/transactions/HistoryTypeFilter';
-import { getWalletTypeColor } from '@/utils/wallet';
+import { HistoryFilterChips } from '@/components/transactions/HistoryFilterChips';
+import { PastelBackground } from '@/components/layout/pastel-background';
+import { getWalletTypeColor, getWalletTypeIcon } from '@/utils/wallet';
 import { perfLog, perfNow } from '@/lib/perf';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useDMSans } from '@/hooks/useDMSans';
+import { useModalAnimation } from '@/hooks/useModalAnimation';
+import Animated from 'react-native-reanimated';
 
 const keyExtractor = (group: TransactionDayGroup) => group.key;
 
-// Matches the old `gap-4` between day groups.
 const DayGroupSeparator = () => <View className="h-4" />;
 
 export default function TransactionsScreen({ isActive = true }: { isActive?: boolean }) {
   const insets = useSafeAreaInsets();
+  const fonts = useDMSans();
   const { navigate: navigateTab, addListener } = useTabNavigation();
   const { deleteTransaction } = useAppActions();
   const transactions = useAppSelector((state) => state.transactions);
@@ -119,6 +124,11 @@ export default function TransactionsScreen({ isActive = true }: { isActive?: boo
   const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const {
+    isRendered: isFilterSheetRendered,
+    animatedStyle: filterSheetStyle,
+    backdropStyle: filterBackdropStyle,
+  } = useModalAnimation({ visible: isFilterOpen, type: 'slide' });
 
   const toggleTransactionExpand = useCallback((id: string) => {
     setExpandedTransactionId((prev) => (prev === id ? null : id));
@@ -192,7 +202,7 @@ export default function TransactionsScreen({ isActive = true }: { isActive?: boo
     if (filter === 'transfer') return [];
     const types: ('expense' | 'income')[] = filter === 'all' ? ['expense', 'income'] : [filter];
     const seen = new Set<string>();
-    const items: { name: string; icon: LucideIcon; color: string }[] = [];
+    const items: { key: string; label: string; icon: LucideIcon; color: string }[] = [];
     for (const type of types) {
       for (const cat of selectSortedCategories(
         type,
@@ -203,7 +213,8 @@ export default function TransactionsScreen({ isActive = true }: { isActive?: boo
         if (seen.has(cat.name)) continue;
         seen.add(cat.name);
         items.push({
-          name: cat.name,
+          key: cat.name,
+          label: cat.name,
           icon: getCategoryIcon(cat.name, undefined, 'icon' in cat ? cat.icon : undefined),
           color: getCategoryColor(cat.name, 'color' in cat ? cat.color : undefined),
         });
@@ -329,239 +340,218 @@ export default function TransactionsScreen({ isActive = true }: { isActive?: boo
   }, [dateFrom, dateTo]);
 
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 16 }}>
-      <View className="px-5">
-        <Header
-          title="History"
-          showBack={Boolean(referrer)}
-          onLeftPress={handleGoBack}
-        />
-      </View>
-      <FlashList
-        ref={scrollRef}
-        data={grouped}
-        keyExtractor={keyExtractor}
-        renderItem={renderDayGroup}
-        ItemSeparatorComponent={DayGroupSeparator}
-        ListHeaderComponent={
-          <>
-            {transactions.length > 0 && (
-              <>
+    <TextFontContext.Provider value={fonts}>
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top + 20 }}>
+        <PastelBackground intensity={0.3} />
+        <View className="mx-auto w-full max-w-md flex-1 px-5">
+          <View className="mb-5 min-h-9 flex-row items-center gap-3">
+            {referrer && (
+              <Button
+                variant="outline"
+                accessibilityLabel="Go back"
+                onPress={handleGoBack}
+                className="min-h-11 w-11 rounded-xl px-0 shadow-none">
+                <Icon as={ChevronLeft} size={20} className="text-foreground" />
+              </Button>
+            )}
+            <Text variant="h1" className="text-left text-xl font-bold leading-7 tracking-tight">
+              History
+            </Text>
+          </View>
+
+          <FlashList
+            ref={scrollRef}
+            data={grouped}
+            keyExtractor={keyExtractor}
+            renderItem={renderDayGroup}
+            ItemSeparatorComponent={DayGroupSeparator}
+            ListHeaderComponent={
+              transactions.length > 0 ? (
                 <TransactionFilterBar
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   dateLabel={dateLabel}
-                  onDatePress={() => setIsDatePickerOpen(true)}
+                  onDatePress={() => {
+                    Keyboard.dismiss();
+                    setIsDatePickerOpen(true);
+                  }}
                   onPrevMonth={handlePrevMonth}
                   onNextMonth={handleNextMonth}
                   hasActiveFilter={hasActiveFilter}
-                  onClearAll={handleClearAll}
-                  onFilterToggle={() => setIsFilterOpen((prev) => !prev)}
+                  onFilterToggle={() => {
+                    Keyboard.dismiss();
+                    setIsFilterOpen(true);
+                  }}
                   isFilterOpen={isFilterOpen}
                   activeFilterCount={activeFilterCount}
+                  fontFamily={fonts?.regular}
                 />
-
-                {/* ── Embedded Inline Filters ── */}
-                {isFilterOpen && (
-                  <View className="mb-4 gap-3">
-                    {/* 1. Type Switcher (Minimal Animated Capsule) */}
-                    <View className="items-center justify-center">
-                      <HistoryTypeFilter
-                        value={filter}
-                        onChange={(v) => {
-                          setFilter(v);
-                          if (v !== filter) setCategoryFilter(null);
-                        }}
-                      />
-                    </View>
-
-                    {/* 2. Category Chips */}
-                    {filter !== 'transfer' && filterCategories.length > 0 && (
-                      <View>
-                        <Text className="mb-1.5 ml-1 text-[10px] font-semibold uppercase text-muted">
-                          Category
-                        </Text>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-                          <TouchableOpacity
-                            onPress={() => setCategoryFilter(null)}
-                            activeOpacity={0.7}
-                            style={{ outline: 'none' } as any}
-                            className={`h-8 items-center justify-center rounded-full border px-3.5 ${
-                              categoryFilter === null
-                                ? 'border-black bg-surface dark:border-white'
-                                : 'border-border bg-surface'
-                            }`}>
-                            <Text
-                              className={`text-xs ${
-                                categoryFilter === null
-                                  ? 'font-bold text-foreground'
-                                  : 'font-medium text-muted'
-                              }`}>
-                              All
-                            </Text>
-                          </TouchableOpacity>
-                          {filterCategories.map((cat) => {
-                            const isSelected = categoryFilter === cat.name;
-                            return (
-                              <TouchableOpacity
-                                key={cat.name}
-                                onPress={() => setCategoryFilter(isSelected ? null : cat.name)}
-                                activeOpacity={0.7}
-                                style={{ outline: 'none' } as any}
-                                className={`h-8 flex-row items-center gap-1.5 rounded-full border px-3 ${
-                                  isSelected
-                                    ? 'border-black bg-surface dark:border-white'
-                                    : 'border-border bg-surface'
-                                }`}>
-                                <View
-                                  className="h-4 w-4 items-center justify-center rounded-full"
-                                  style={{ backgroundColor: `${cat.color}18` }}>
-                                  <Icon as={cat.icon} size={10} color={cat.color} />
-                                </View>
-                                <Text
-                                  className={`text-xs ${
-                                    isSelected ? 'font-bold text-foreground' : 'font-medium text-muted'
-                                  }`}>
-                                  {cat.name}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-                    )}
-
-                    {/* 3. Wallet Chips */}
-                    {accounts.length > 1 && (
-                      <View>
-                        <Text className="mb-1.5 ml-1 text-[10px] font-semibold uppercase text-muted">
-                          Wallet
-                        </Text>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-                          <TouchableOpacity
-                            onPress={() => setWalletFilter(null)}
-                            activeOpacity={0.7}
-                            style={{ outline: 'none' } as any}
-                            className={`h-8 items-center justify-center rounded-full border px-3.5 ${
-                              walletFilter === null
-                                ? 'border-black bg-surface dark:border-white'
-                                : 'border-border bg-surface'
-                            }`}>
-                            <Text
-                              className={`text-xs ${
-                                walletFilter === null
-                                  ? 'font-bold text-foreground'
-                                  : 'font-medium text-muted'
-                              }`}>
-                              All
-                            </Text>
-                          </TouchableOpacity>
-                          {accounts.map((wallet) => {
-                            const isSelected = walletFilter === wallet.id;
-                            const walletColor = getWalletTypeColor(wallet.type);
-                            const WalletIcon = wallet.icon;
-                            return (
-                              <TouchableOpacity
-                                key={wallet.id}
-                                onPress={() => setWalletFilter(isSelected ? null : wallet.id)}
-                                activeOpacity={0.7}
-                                style={{ outline: 'none' } as any}
-                                className={`h-8 flex-row items-center gap-1.5 rounded-full border px-3 ${
-                                  isSelected
-                                    ? 'border-black bg-surface dark:border-white'
-                                    : 'border-border bg-surface'
-                                }`}>
-                                <Icon as={WalletIcon} size={11} color={walletColor} />
-                                <Text
-                                  className={`text-xs ${
-                                    isSelected ? 'font-bold text-foreground' : 'font-medium text-muted'
-                                  }`}>
-                                  {wallet.name}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-                    )}
-                  </View>
-                )}
-              </>
-            )}
-          </>
-        }
-        ListEmptyComponent={
-          <TransactionHistoryEmptyState
-            hasTransactions={transactions.length > 0}
-            hasAccounts={accounts.length > 0}
-            onClearFilters={handleClearAll}
-          />
-        }
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          paddingBottom: 120,
-          paddingHorizontal: 20,
-        }}
-        showsVerticalScrollIndicator={false}
-        keyboardDismissMode="on-drag"
-      />
-
-      <TransactionDatePickerModal
-        visible={isDatePickerOpen}
-        onClose={() => setIsDatePickerOpen(false)}
-        mode="range"
-        initialFrom={dateFrom}
-        initialTo={dateTo}
-        onSelectRange={({ from, to }) => {
-          setDateFrom(from);
-          setDateTo(to);
-        }}
-        calendarMonth={calendarMonth}
-        onChangeMonth={setCalendarMonth}
-        onNavigateMonth={(direction) => {
-          const newMonth = new Date(calendarMonth);
-          if (direction === 'prev') {
-            newMonth.setMonth(newMonth.getMonth() - 1);
-          } else {
-            newMonth.setMonth(newMonth.getMonth() + 1);
-          }
-          setCalendarMonth(newMonth);
-        }}
-      />
-
-      <ConfirmDialog
-        visible={pendingDelete !== null}
-        title="Delete Transaction"
-        message={`Are you sure you want to delete "${pendingDelete?.title}"? This will reverse the wallet balance adjustment.`}
-        confirmText="Delete"
-        destructive
-        onConfirm={async () => {
-          if (pendingDelete) {
-            try {
-              await deleteTransaction(pendingDelete.id);
-              Toast.show({
-                type: 'success',
-                text1: 'Transaction Deleted',
-                text2: 'Wallet balance has been reverted.',
-              });
-            } catch {
-              Toast.show({
-                type: 'error',
-                text1: 'Delete Failed',
-                text2: 'Your transaction could not be deleted. Please try again.',
-              });
+              ) : null
             }
-          }
-          setPendingDelete(null);
-        }}
-        onCancel={() => setPendingDelete(null)}
-      />
-    </View>
+            ListEmptyComponent={
+              <TransactionHistoryEmptyState
+                hasTransactions={transactions.length > 0}
+                hasAccounts={accounts.length > 0}
+                onClearFilters={handleClearAll}
+              />
+            }
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingBottom: 104 + insets.bottom }}
+            showsVerticalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+          />
+        </View>
+
+        <InAppModal visible={isFilterSheetRendered} onRequestClose={() => setIsFilterOpen(false)}>
+          <TextFontContext.Provider value={fonts}>
+            <View className="flex-1 justify-end">
+              <Animated.View style={[StyleSheet.absoluteFill, filterBackdropStyle]}>
+                <Pressable
+                  className="absolute inset-0 bg-black/30"
+                  onPress={() => setIsFilterOpen(false)}
+                  accessible={false}
+                />
+              </Animated.View>
+              <Animated.View style={[styles.filterSheet, filterSheetStyle]}>
+                <View
+                  accessibilityViewIsModal
+                  role="dialog"
+                  accessibilityLabel="History filters"
+                  className="shrink overflow-hidden rounded-t-3xl border border-border bg-background px-5 pt-2"
+                  style={{ paddingBottom: insets.bottom + 16 }}>
+                  <PastelBackground intensity={0.3} />
+                  <View className="mb-1 flex-row items-end gap-3">
+                    <Text
+                      accessibilityRole="header"
+                      className="flex-1 text-sm font-normal tracking-wide text-[#62626b] dark:text-[#acacb5]">
+                      Transaction type
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      accessibilityLabel="Close filters"
+                      onPress={() => setIsFilterOpen(false)}
+                      className="h-11 w-11 rounded-full px-0">
+                      <Icon as={X} size={17} className="text-foreground" />
+                    </Button>
+                  </View>
+                  <ScrollView
+                    bounces={false}
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 16 }}
+                    keyboardShouldPersistTaps="handled">
+                    <HistoryTypeFilter
+                      value={filter}
+                      onChange={(value) => {
+                        setFilter(value);
+                        if (value !== filter) setCategoryFilter(null);
+                      }}
+                    />
+                    {filterCategories.length > 0 && (
+                      <HistoryFilterChips
+                        label="Category"
+                        options={filterCategories}
+                        value={categoryFilter}
+                        onChange={setCategoryFilter}
+                      />
+                    )}
+                    {accounts.length > 1 && (
+                      <HistoryFilterChips
+                        label="Wallet"
+                        options={accounts.map((wallet) => ({
+                          key: wallet.id,
+                          label: wallet.name,
+                          icon: wallet.icon || getWalletTypeIcon(wallet.type),
+                          color: getWalletTypeColor(wallet.type),
+                        }))}
+                        value={walletFilter}
+                        onChange={setWalletFilter}
+                      />
+                    )}
+                  </ScrollView>
+                  <View className="mt-4 flex-row gap-2 border-t border-divider pt-3">
+                    {hasActiveFilter && (
+                      <Button
+                        variant="outline"
+                        accessibilityLabel="Reset all filters"
+                        onPress={handleClearAll}
+                        className="min-h-11 rounded-xl shadow-none">
+                        <Text className="text-sm font-bold text-foreground">Reset</Text>
+                      </Button>
+                    )}
+                    <Button
+                      onPress={() => setIsFilterOpen(false)}
+                      className="min-h-11 flex-1 rounded-xl bg-[#202024] dark:border dark:border-[#55555c] dark:bg-[#252529]">
+                      <Text className="text-sm font-bold text-white">Done</Text>
+                    </Button>
+                  </View>
+                </View>
+              </Animated.View>
+            </View>
+          </TextFontContext.Provider>
+        </InAppModal>
+
+        <TransactionDatePickerModal
+          visible={isDatePickerOpen}
+          onClose={() => setIsDatePickerOpen(false)}
+          mode="range"
+          animationType="slide"
+          initialFrom={dateFrom}
+          initialTo={dateTo}
+          onSelectRange={({ from, to }) => {
+            setDateFrom(from);
+            setDateTo(to);
+          }}
+          calendarMonth={calendarMonth}
+          onChangeMonth={setCalendarMonth}
+          onNavigateMonth={(direction) => {
+            const newMonth = new Date(calendarMonth);
+            if (direction === 'prev') {
+              newMonth.setMonth(newMonth.getMonth() - 1);
+            } else {
+              newMonth.setMonth(newMonth.getMonth() + 1);
+            }
+            setCalendarMonth(newMonth);
+          }}
+        />
+
+        <ConfirmDialog
+          visible={pendingDelete !== null}
+          title="Delete Transaction"
+          message={`Are you sure you want to delete "${pendingDelete?.title}"? This will reverse the wallet balance adjustment.`}
+          confirmText="Delete"
+          destructive
+          onConfirm={async () => {
+            if (pendingDelete) {
+              try {
+                await deleteTransaction(pendingDelete.id);
+                Toast.show({
+                  type: 'success',
+                  text1: 'Transaction Deleted',
+                  text2: 'Wallet balance has been reverted.',
+                });
+              } catch {
+                Toast.show({
+                  type: 'error',
+                  text1: 'Delete Failed',
+                  text2: 'Your transaction could not be deleted. Please try again.',
+                });
+              }
+            }
+            setPendingDelete(null);
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      </View>
+    </TextFontContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  filterSheet: {
+    alignSelf: 'center',
+    maxHeight: '80%',
+    maxWidth: 448,
+    width: '100%',
+  },
+});

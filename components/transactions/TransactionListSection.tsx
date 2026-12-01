@@ -20,8 +20,7 @@ interface DayGroupProps {
 
 /**
  * One local-day section of the history list. Rendered as a single FlashList
- * item so the rounded group surface and its shadow stay identical to the
- * previous ScrollView layout while groups scroll in and out of the viewport.
+ * item so its card stays intact while groups scroll in and out of the viewport.
  */
 export function TransactionDayGroupView({
   group,
@@ -35,8 +34,8 @@ export function TransactionDayGroupView({
 }: DayGroupProps) {
   return (
     <View>
-      <Text className="mb-2 ml-1 text-xs font-semibold text-muted">{group.label}</Text>
-      <View className="overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-xs">
+      <Text className="mb-2 text-xs font-bold text-muted">{group.label}</Text>
+      <View className="overflow-hidden rounded-2xl border border-border bg-surface py-1">
         {group.transactions.map((tx, idx) => (
           <TransactionItem
             key={tx.id}
@@ -73,6 +72,8 @@ export function TransactionHistoryEmptyState({
     return hasAccounts ? (
       <View className="items-center pb-6">
         <EmptyState
+          compact
+          className="items-center px-4 py-6"
           icon={Receipt}
           title="No Transactions Yet"
           description="Start tracking your income and expenses."
@@ -83,6 +84,8 @@ export function TransactionHistoryEmptyState({
     ) : (
       <View className="items-center pb-6">
         <EmptyState
+          compact
+          className="items-center px-4 py-6"
           icon={Wallet}
           title="Create Your First Wallet"
           description="Add a wallet to start tracking your balances and transactions."
@@ -96,6 +99,8 @@ export function TransactionHistoryEmptyState({
   return (
     <View className="items-center pb-6">
       <EmptyState
+        compact
+        className="items-center px-4 py-6"
         icon={Tag}
         title="No Results"
         description="No transactions match your current filters."

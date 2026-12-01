@@ -63,11 +63,13 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
 };
 
 const TextClassContext = React.createContext<string | undefined>(undefined);
+const TextFontContext = React.createContext<{ regular: string; bold: string } | undefined>(undefined);
 
 function Text({
   className,
   asChild = false,
   variant = 'default',
+  style,
   ...props
 }: React.ComponentProps<typeof RNText> &
   React.RefAttributes<typeof RNText> &
@@ -75,10 +77,19 @@ function Text({
     asChild?: boolean;
   }) {
   const textClass = React.useContext(TextClassContext);
+  const fonts = React.useContext(TextFontContext);
+  const classes = cn(textVariants({ variant }), textClass, className);
+  const font = fonts && {
+    fontFamily: /(?:^|\s)font-(?:semibold|bold|extrabold)(?:\s|$)/.test(classes)
+      ? fonts.bold
+      : fonts.regular,
+    fontWeight: 'normal' as const,
+  };
   const Component = asChild ? Slot : RNText;
   return (
     <Component
-      className={cn(textVariants({ variant }), textClass, className)}
+      className={classes}
+      style={font ? [font, style] : style}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}
@@ -86,4 +97,4 @@ function Text({
   );
 }
 
-export { Text, TextClassContext };
+export { Text, TextClassContext, TextFontContext };

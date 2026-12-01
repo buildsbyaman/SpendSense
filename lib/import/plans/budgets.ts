@@ -77,7 +77,7 @@ export function processBudgetsTable(table: ExportedTable, ctx: PlanContext): voi
       }
     } else {
       plan.budgets.insert.push(budget);
-      existingBudgets.push(budget);
+      if (ctx.deduplicateFileRows) existingBudgets.push(budget);
     }
   }
 }

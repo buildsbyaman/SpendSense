@@ -1,31 +1,37 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  View,
-  TextInput,
-  TouchableOpacity,
-  LayoutAnimation,
-  type View as ViewType,
-} from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { Search, Calendar, X, SlidersHorizontal, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react-native';
+import { Button } from '@/components/ui/button';
 import { useColorScheme } from 'nativewind';
 import { PLACEHOLDER_COLORS } from '@/lib/theme';
+import { Calendar, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react-native';
 
 interface TransactionFilterBarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   dateLabel: string;
   onDatePress: () => void;
-  onPrevMonth?: () => void;
-  onNextMonth?: () => void;
+  onPrevMonth: () => void;
+  onNextMonth: () => void;
   hasActiveFilter: boolean;
-  onClearAll: () => void;
-  onFilterPress?: (rect: { x: number; y: number; width: number; height: number }) => void;
-  onFilterToggle?: () => void;
-  isFilterOpen?: boolean;
+  onFilterToggle: () => void;
+  isFilterOpen: boolean;
   activeFilterCount: number;
+  fontFamily?: string;
 }
+
+const controlWidth = 44;
+const rowGap = 8;
+const iconButton = 'h-11 w-11 shrink-0 rounded-xl px-0 shadow-none';
 
 export default function TransactionFilterBar({
   searchQuery,
@@ -35,177 +41,198 @@ export default function TransactionFilterBar({
   onPrevMonth,
   onNextMonth,
   hasActiveFilter,
-  onClearAll,
-  onFilterPress,
   onFilterToggle,
-  isFilterOpen = false,
+  isFilterOpen,
   activeFilterCount,
+  fontFamily,
 }: TransactionFilterBarProps) {
   const { colorScheme } = useColorScheme();
-  const placeholderColor =
-    colorScheme === 'dark' ? PLACEHOLDER_COLORS.dark : PLACEHOLDER_COLORS.light;
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [rowWidth, setRowWidth] = useState(0);
+  const searchInput = useRef<TextInput>(null);
+  const showSearchField = isSearchOpen || searchQuery.length > 0;
+  const placeholderColor = colorScheme === 'dark' ? PLACEHOLDER_COLORS.dark : PLACEHOLDER_COLORS.light;
+  const filterHighlighted = isFilterOpen || hasActiveFilter;
+  const dateAccessibilityLabel = `Choose date range, ${dateLabel}`;
 
-  const filterBtnRef = useRef<ViewType>(null);
-  const [isSearchExpanded, setIsSearchExpanded] = useState(searchQuery.length > 0);
+  const expandedWidth = Math.max(controlWidth, rowWidth - 2 * (controlWidth + rowGap));
+  const progress = useSharedValue(showSearchField ? 1 : 0);
 
   useEffect(() => {
-    if (searchQuery.length > 0 && !isSearchExpanded) {
-      setIsSearchExpanded(true);
-    }
-  }, [searchQuery]);
-
-  const handleToggleSearch = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsSearchExpanded(true);
-  };
-
-  const handleBlur = () => {
-    if (searchQuery.length === 0) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setIsSearchExpanded(false);
-    }
-  };
-
-  const handleFilterPress = () => {
-    if (onFilterToggle) {
-      onFilterToggle();
-      return;
-    }
-    filterBtnRef.current?.measureInWindow((x, y, width, height) => {
-      onFilterPress?.({ x, y, width, height });
+    progress.value = withTiming(showSearchField ? 1 : 0, {
+      duration: 200,
+      easing: Easing.inOut(Easing.cubic),
     });
+  }, [progress, showSearchField]);
+
+  const searchWidth = useAnimatedStyle(() => ({
+    width: interpolate(progress.value, [0, 1], [controlWidth, expandedWidth]),
+  }));
+  const searchContents = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0.25, 0.85], [0, 1], Extrapolation.CLAMP),
+  }));
+  const expandedDateContents = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.55], [1, 0], Extrapolation.CLAMP),
+  }));
+  const collapsedContents = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.3], [1, 0], Extrapolation.CLAMP),
+  }));
+  const compactDateContents = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0.55, 1], [0, 1], Extrapolation.CLAMP),
+  }));
+
+  const openSearch = () => {
+    setIsSearchOpen(true);
+    if (Platform.OS === 'web') {
+      (searchInput.current as unknown as HTMLInputElement | null)?.focus({ preventScroll: true });
+    } else {
+      searchInput.current?.focus();
+    }
   };
 
-  const buttonShadow = {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1.5 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 2,
+  const closeSearch = () => {
+    searchInput.current?.blur();
+    onSearchChange('');
+    setIsSearchOpen(false);
   };
 
   return (
-    <View className="mb-4 flex-row items-center gap-2">
-      {!isSearchExpanded ? (
-        <TouchableOpacity
-          onPress={handleToggleSearch}
-          style={buttonShadow}
-          activeOpacity={0.7}
-          className="items-center justify-center rounded-full border border-black/10 bg-surface p-3 aspect-square h-[44px] w-[44px] shadow-sm dark:border-white/15">
-          <Icon as={Search} size={18} className="text-foreground" />
-        </TouchableOpacity>
-      ) : (
-        <View
-          style={buttonShadow}
-          className="flex-1 flex-row items-center rounded-full border border-black/10 bg-surface px-4 h-[44px] shadow-sm focus-within:border-primary dark:border-white/15">
-          <Icon as={Search} size={16} className="mr-2 text-muted" />
-          <TextInput
-            autoFocus
-            value={searchQuery}
-            onChangeText={onSearchChange}
-            onBlur={handleBlur}
-            placeholder="Search transactions..."
-            placeholderTextColor={placeholderColor}
-            className="flex-1 p-0 text-sm font-medium text-foreground h-full"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              onPress={() => onSearchChange('')}
-              className="ml-2 p-1"
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
-              <Icon as={X} size={14} className="text-muted" />
-            </TouchableOpacity>
-          )}
+    <View
+      className="mb-4 flex-row items-center"
+      style={{ gap: rowGap }}
+      onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}>
+      <Animated.View style={searchWidth}>
+        <View className="h-[46px] overflow-hidden rounded-xl border border-border bg-surface">
+          <Animated.View
+            aria-hidden={showSearchField}
+            pointerEvents={showSearchField ? 'none' : 'auto'}
+            style={[StyleSheet.absoluteFill, collapsedContents]}>
+            <Button
+              variant="ghost"
+              disabled={showSearchField}
+              accessibilityLabel={showSearchField ? undefined : 'Open transaction search'}
+              onPress={openSearch}
+              className="h-11 flex-1 rounded-xl px-0 opacity-100">
+              <Icon as={Search} size={17} className="text-foreground" />
+            </Button>
+          </Animated.View>
+
+          <Animated.View
+            aria-hidden={!showSearchField}
+            pointerEvents={showSearchField ? 'auto' : 'none'}
+            style={[styles.searchContents, { width: expandedWidth }, searchContents]}>
+            <Icon as={Search} size={16} className="shrink-0 text-muted" />
+            <TextInput
+              ref={searchInput}
+              accessibilityLabel={showSearchField ? 'Search transactions' : undefined}
+              accessibilityElementsHidden={!showSearchField}
+              importantForAccessibility={showSearchField ? 'auto' : 'no'}
+              tabIndex={showSearchField ? 0 : -1}
+              value={searchQuery}
+              onChangeText={onSearchChange}
+              placeholder="Search transactions"
+              placeholderTextColor={placeholderColor}
+              returnKeyType="search"
+              autoCorrect={false}
+              className="min-h-11 min-w-0 flex-1 py-2 text-sm text-foreground outline-none"
+              style={{ fontFamily }}
+            />
+            <Button
+              variant="ghost"
+              disabled={!showSearchField}
+              accessibilityLabel={searchQuery ? 'Clear search' : 'Close search'}
+              onPress={closeSearch}
+              className="h-9 w-9 rounded-lg px-0 opacity-100">
+              <Icon as={X} size={16} className="text-muted" />
+            </Button>
+          </Animated.View>
         </View>
-      )}
+      </Animated.View>
 
-      {/* Date Filter Bar — direct month switcher pill */}
-      {!isSearchExpanded ? (
-        <View
-          style={buttonShadow}
-          className="flex-1 flex-row items-center justify-between rounded-full border border-black/10 bg-surface h-[44px] px-1 shadow-sm dark:border-white/15">
-          <TouchableOpacity
+      <View className="h-[46px] min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-surface">
+        <Animated.View
+          aria-hidden={showSearchField}
+          pointerEvents={showSearchField ? 'none' : 'auto'}
+          style={[StyleSheet.absoluteFill, styles.monthControls, expandedDateContents]}>
+          <Button
+            variant="ghost"
+            disabled={showSearchField}
+            accessibilityLabel={showSearchField ? undefined : 'Previous month'}
             onPress={onPrevMonth}
-            className="h-9 w-9 items-center justify-center rounded-full"
-            activeOpacity={0.6}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}>
+            className="h-11 w-10 rounded-xl px-0 opacity-100">
             <Icon as={ChevronLeft} size={18} className="text-foreground" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={showSearchField}
+            accessibilityLabel={showSearchField ? undefined : dateAccessibilityLabel}
             onPress={onDatePress}
-            activeOpacity={0.7}
-            className="flex-1 flex-row items-center justify-center gap-1 px-1 py-2">
-            <Text
-              numberOfLines={1}
-              className="text-sm font-semibold text-foreground text-center">
+            className="h-11 min-w-0 flex-1 gap-1.5 rounded-lg px-1 opacity-100">
+            <Icon as={Calendar} size={14} className="shrink-0 text-muted" />
+            <Text className="min-w-0 text-sm font-bold text-foreground" numberOfLines={1}>
               {dateLabel}
             </Text>
-            <Icon as={ChevronDown} size={14} className="text-muted shrink-0" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={showSearchField}
+            accessibilityLabel={showSearchField ? undefined : 'Next month'}
             onPress={onNextMonth}
-            className="h-9 w-9 items-center justify-center rounded-full"
-            activeOpacity={0.6}
-            hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}>
+            className="h-11 w-10 rounded-xl px-0 opacity-100">
             <Icon as={ChevronRight} size={18} className="text-foreground" />
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <TouchableOpacity
-          onPress={onDatePress}
-          style={buttonShadow}
-          activeOpacity={0.7}
-          className="aspect-square h-[44px] w-[44px] items-center justify-center rounded-full border border-black/10 bg-surface shadow-sm dark:border-white/15">
-          <Icon
-            as={Calendar}
-            size={16}
-            className={dateLabel !== 'Any Date' ? 'text-foreground' : 'text-muted'}
-          />
-        </TouchableOpacity>
-      )}
+          </Button>
+        </Animated.View>
 
-      {/* Filter Options Button */}
-      <TouchableOpacity
-        ref={filterBtnRef}
-        onPress={handleFilterPress}
-        style={buttonShadow}
-        className={`relative items-center justify-center rounded-full border border-black/10 h-[44px] px-4 shadow-sm dark:border-white/15 active:scale-95 ${
-          isFilterOpen ? 'bg-black dark:bg-white border-black dark:border-white' : 'bg-surface'
-        } ${!isSearchExpanded && !hasActiveFilter ? '' : 'aspect-square w-[44px] px-0'}`}>
+        <Animated.View
+          aria-hidden={!showSearchField}
+          pointerEvents={showSearchField ? 'auto' : 'none'}
+          style={[StyleSheet.absoluteFill, compactDateContents]}>
+          <Button
+            variant="ghost"
+            disabled={!showSearchField}
+            accessibilityLabel={showSearchField ? dateAccessibilityLabel : undefined}
+            onPress={onDatePress}
+            className="h-11 flex-1 rounded-xl px-0 opacity-100">
+            <Icon as={Calendar} size={17} className="text-foreground" />
+          </Button>
+        </Animated.View>
+      </View>
+
+      <Button
+        variant="outline"
+        accessibilityLabel={activeFilterCount ? `Filters, ${activeFilterCount} selected` : 'Filters'}
+        accessibilityState={{ expanded: isFilterOpen }}
+        onPress={onFilterToggle}
+        className={`${iconButton} relative ${filterHighlighted ? 'border-[#202024] bg-[#202024] hover:bg-[#2c2c32] dark:border-[#55555c] dark:bg-[#252529]' : ''}`}>
         <Icon
           as={SlidersHorizontal}
-          size={18}
-          color={
-            isFilterOpen
-              ? colorScheme === 'dark'
-                ? '#000000'
-                : '#FFFFFF'
-              : activeFilterCount > 0
-                ? colorScheme === 'dark'
-                  ? '#FFFFFF'
-                  : '#000000'
-                : '#71717A'
-          }
+          size={17}
+          className={filterHighlighted ? 'text-white' : 'text-foreground'}
         />
-        {activeFilterCount > 0 && !isFilterOpen && (
-          <View className="absolute -right-1 -top-1 h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 border-2 border-background">
-            <Text className="text-[10px] font-bold text-primary-foreground">{activeFilterCount}</Text>
+        {activeFilterCount > 0 && (
+          <View className="absolute right-1 top-1 min-w-3.5 items-center rounded-md bg-white px-0.5">
+            <Text className="text-[9px] font-bold leading-3 text-[#202024]">{activeFilterCount}</Text>
           </View>
         )}
-      </TouchableOpacity>
-
-      {/* Clear All Button */}
-      {hasActiveFilter && (
-        <TouchableOpacity 
-          onPress={onClearAll} 
-          style={buttonShadow}
-          activeOpacity={0.7}
-          className="items-center justify-center rounded-full border border-black/10 bg-surface aspect-square h-[44px] w-[44px] shadow-sm dark:border-white/15">
-          <Icon as={X} size={18} className="text-foreground" />
-        </TouchableOpacity>
-      )}
+      </Button>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  searchContents: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
+    paddingRight: 6,
+    gap: 8,
+  },
+  monthControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+});

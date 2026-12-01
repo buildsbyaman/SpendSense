@@ -30,6 +30,7 @@ export interface PlanContext {
   plan: ImportPlan;
   conflict: ConflictPolicy;
   isReplace: boolean;
+  deduplicateFileRows: boolean;
   existingAccounts: Account[];
   existingSubs: Subscription[];
   existingBudgets: Budget[];
